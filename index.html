@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Waste Manager</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f6f5;
+  margin: 0;
+}
+.container {
+  max-width: 950px;
+  margin: 20px auto;
+  background: #fff;
+  border-radius: 10px;
+  padding: 25px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.1);
+}
+h1, h2, h3 { color: #276747; text-align: center; }
+button {
+  background: #2e8b57; color: white; border: none; padding: 10px 16px;
+  border-radius: 6px; margin: 5px; cursor: pointer; font-weight: bold;
+}
+button:hover { background: #276747; }
+input, textarea, select {
+  width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ccc; border-radius: 6px;
+}
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+th { background: #2e8b57; color: white; }
+img { max-width: 200px; display: block; margin: 10px auto; }
+.hidden { display: none; }
+p.center { text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>♻ Smart Waste Manager</h1>
+
+  <!-- ROLE SELECTION -->
+  <section id="login-section">
+    <h2>Select Your Role</h2>
+    <div style="text-align:center;">
+      <button onclick="selectRole('giver')">Waste Giver</button>
+      <button onclick="selectRole('collector')">Collector</button>
+    </div>
+    <div id="authSection" class="hidden">
+      <h3 id="roleLabel"></h3>
+      <input type="email" id="email" placeholder="Email">
+      <input type="password" id="password" placeholder="Password">
+      <div style="text-align:center;">
+        <button onclick="register()">Register</button>
+        <button onclick="login()">Login</button>
+      </div>
+      <p id="authMessage" class="center"></p>
+    </div>
+  </section>
+
+  <!-- GIVER DASHBOARD -->
+  <section id="giverDashboard" class="hidden">
+    <h2>🏡 Giver Dashboard</h2>
+    <h3>📍 Location</h3>
+    <p id="gpsLocation" class="center">Location not yet detected.</p>
+    <div style="text-align:center;">
+      <button onclick="requestLocation()">Get Location</button>
+    </div>
+    <p id="locationStatus" class="center"></p>
+
+    <h3>🗓 Schedule Pickup</h3>
+    <input id="address" placeholder="Enter pickup address">
+    <input id="pickupDate" type="date">
+    <input id="pickupTime" type="time">
+    <select id="wasteType">
+      <option value="organic">Organic</option>
+      <option value="plastic">Plastic</option>
+      <option value="hazardous">Hazardous</option>
+    </select>
+    <div style="text-align:center;">
+      <button onclick="schedulePickup()">Schedule</button>
+    </div>
+    <p id="giverMessage" class="center"></p>
+
+    <table id="pickupTable">
+      <thead><tr><th>Address</th><th>Date</th><th>Time</th><th>Type</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h3>🌱 Compost & Rewards</h3>
+    <textarea id="compostLog" placeholder="Describe compost activity..."></textarea>
+    <input id="compostImage" type="file" accept="image/*" onchange="previewCompostImage(event)">
+    <img id="compostPreview" class="hidden">
+    <div style="text-align:center;">
+      <button onclick="submitCompost()">Submit Compost</button>
+    </div>
+    <p class="center"><b>Reward Points:</b> <span id="rewardPoints">0</span></p>
+
+    <h3>📊 Waste Summary</h3>
+    <canvas id="wasteChart" width="400" height="200"></canvas>
+  </section>
+
+  <!-- COLLECTOR DASHBOARD -->
+  <section id="collectorDashboard" class="hidden">
+    <h2>🚛 Collector Dashboard</h2>
+    <ul id="pickupList"></ul>
+  </section>
+</div>
+
+<script>
+let role = "", users = {}, rewardPoints = 0, pickups = [], currentPosition = null;
+
+// Select Role
+function selectRole(r) {
+  role = r;
+  document.getElementById("authSection").classList.remove("hidden");
+  document.getElementById("roleLabel").innerText = r === "giver" ? "Waste Giver Login" : "Collector Login";
+}
+
+// Register with validation and mail notification simulation
+function register() {
+  const email = document.getElementById("email").value.trim();
+  const pass = document.getElementById("password").value.trim();
+  const msg = document.getElementById("authMessage");
+  if (!email || !pass) {
+    msg.innerText = "❌ Please enter email and password.";
+    return;
+  }
+  if (users[email]) {
+    msg.innerText = "⚠️ Already registered. Please login.";
+    return;
+  }
+  users[email] = { password: pass, role };
+  msg.innerText = "✅ Registered successfully! A confirmation email has been sent.";
+  // Simulate mail notification
+  alert(`📧 Registration Successful!\nAn email has been sent to ${email}`);
+}
+
+// Login
+function login() {
+  const email = document.getElementById("email").value.trim();
+  const pass = document.getElementById("password").value.trim();
+  const msg = document.getElementById("authMessage");
+  if (!users[email] || users[email].password !== pass) {
+    msg.innerText = "❌ Invalid credentials.";
+    return;
+  }
+  msg.innerText = "✅ Login successful!";
+  document.getElementById("login-section").classList.add("hidden");
+  if (users[email].role === "giver") document.getElementById("giverDashboard").classList.remove("hidden");
+  else document.getElementById("collectorDashboard").classList.remove("hidden");
+}
+
+// GPS Location
+function requestLocation() {
+  const gps = document.getElementById("gpsLocation");
+  if (!navigator.geolocation) {
+    gps.innerText = "Geolocation not supported.";
+    return;
+  }
+  gps.innerText = "Detecting location...";
+  navigator.geolocation.getCurrentPosition(pos => {
+    currentPosition = pos.coords;
+    gps.innerText = `Latitude: ${pos.coords.latitude.toFixed(4)}, Longitude: ${pos.coords.longitude.toFixed(4)}`;
+    document.getElementById("locationStatus").innerText = "✅ Location verified";
+  }, () => gps.innerText = "❌ Unable to retrieve location");
+}
+
+// Schedule Pickup
+function schedulePickup() {
+  const addr = document.getElementById("address").value.trim();
+  const date = document.getElementById("pickupDate").value;
+  const time = document.getElementById("pickupTime").value;
+  const type = document.getElementById("wasteType").value;
+  if (!addr || !date || !time) {
+    alert("Please fill all pickup details!");
+    return;
+  }
+  pickups.push({ addr, date, time, type });
+  updatePickupTable();
+  updateCollectorList();
+  updateChart();
+  document.getElementById("giverMessage").innerText = "✅ Pickup scheduled successfully!";
+}
+
+function updatePickupTable() {
+  const tbody = document.querySelector("#pickupTable tbody");
+  tbody.innerHTML = "";
+  pickups.forEach((p, i) => {
+    tbody.innerHTML += `<tr><td>${p.addr}</td><td>${p.date}</td><td>${p.time}</td><td>${p.type}</td>
+    <td><button onclick="deletePickup(${i})">Delete</button></td></tr>`;
+  });
+}
+function deletePickup(i) {
+  pickups.splice(i, 1);
+  updatePickupTable();
+  updateCollectorList();
+  updateChart();
+}
+
+// Compost & Rewards
+function previewCompostImage(e) {
+  const img = document.getElementById("compostPreview");
+  img.src = URL.createObjectURL(e.target.files[0]);
+  img.classList.remove("hidden");
+}
+function submitCompost() {
+  const desc = document.getElementById("compostLog").value.trim();
+  if (!desc && !document.getElementById("compostImage").files.length) {
+    alert("Add compost details or image.");
+    return;
+  }
+  rewardPoints += 10;
+  document.getElementById("rewardPoints").innerText = rewardPoints;
+  alert("🌱 Compost submitted! +10 reward points");
+}
+
+// Collector Dashboard
+function updateCollectorList() {
+  const ul = document.getElementById("pickupList");
+  ul.innerHTML = "";
+  pickups.forEach(p => ul.innerHTML += `<li>${p.date} ${p.time} - ${p.type} at ${p.addr}</li>`);
+}
+
+// Chart
+const ctx = document.getElementById("wasteChart");
+const chart = new Chart(ctx, {
+  type: "bar",
+  data: {
+    labels: ["Organic", "Plastic", "Hazardous"],
+    datasets: [{ label: "Pickups", data: [0, 0, 0], backgroundColor: ["#4caf50", "#2196f3", "#f44336"] }]
+  },
+  options: { scales: { y: { beginAtZero: true } } }
+});
+function updateChart() {
+  const c = { organic: 0, plastic: 0, hazardous: 0 };
+  pickups.forEach(p => c[p.type]++);
+  chart.data.datasets[0].data = [c.organic, c.plastic, c.hazardous];
+  chart.update();
+}
+</script>
+</body>
+</html>
